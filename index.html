@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Виртуальный тур</title>
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <!-- Добавляем компоненты для стабильной работы VR -->
+    <script src="https://cdn.jsdelivr.net/npm/aframe-extras@6.1.1/dist/aframe-extras.min.js"></script>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #000;
+        font-family: Arial, sans-serif;
+      }
+
+      .a-canvas {
+        display: block;
+        background: #000 !important;
+      }
+
+      /* Скрываем стандартную кнопку VR A-Frame */
+      .a-enter-vr,
+      .a-orientation-modal {
+        display: none !important;
+      }
+
+      #loading-indicator {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: white;
+        font-size: 24px;
+        z-index: 9999;
+        text-align: center;
+      }
+
+      /* Кнопка VR в правом нижнем углу */
+      #vr-toggle-btn {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        width: 60px;
+        height: 60px;
+        background: linear-gradient(135deg, #2196f3 0%, #0d47a1 100%);
+        border: 2px solid rgba(255, 255, 255, 0.8);
+        border-radius: 50%;
+        color: white;
+        font-size: 14px;
+        font-weight: bold;
+        cursor: pointer;
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.7);
+        transition: all 0.3s ease;
+        user-select: none;
+      }
+
+      #vr-toggle-btn:hover {
+        background: linear-gradient(135deg, #42a5f5 0%, #1565c0 100%);
+        transform: scale(1.1);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.9);
+      }
+
+      #vr-toggle-btn.vr-active {
+        background: linear-gradient(135deg, #f44336 0%, #b71c1c 100%);
+        border-color: #ffcdd2;
+        animation: pulse 2s infinite;
+      }
+
+      @keyframes pulse {
+        0% {
+          box-shadow: 0 0 0 0 rgba(244, 67, 54, 0.7);
+        }
+        70% {
+          box-shadow: 0 0 0 15px rgba(244, 67, 54, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(244, 67, 54, 0);
+        }
+      }
+
+      .vr-icon {
+        width: 30px;
+        height: 20px;
+        border: 2px solid white;
+        border-radius: 5px;
+        position: relative;
+        transition: transform 0.3s ease;
+      }
+
+      .vr-icon::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 8px;
+        height: 8px;
+        border-left: 2px solid white;
+        border-right: 2px solid white;
+      }
+
+      .loading-dots::after {
+        content: "";
+        animation: loading-dots 1.5s infinite;
+      }
+
+      @keyframes loading-dots {
+        0%,
+        20% {
+          content: ".";
+        }
+        40% {
+          content: "..";
+        }
+        60%,
+        100% {
+          content: "...";
+        }
+      }
+
+      .loaded #loading-indicator {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loading-indicator" class="loading-dots">Загрузка</div>
+
+    <!-- Кнопка переключения VR режима -->
+    <div id="vr-toggle-btn" onclick="toggleVR()" title="Включить VR режим">
+      <div class="vr-icon"></div>
+    </div>
+
+    <!-- Важно: xr-mode-ui вместо vr-mode-ui для современных очков -->
+    <a-scene
+      cursor="rayOrigin: mouse;"
+      raycaster="objects: .clickable"
+      background="color: #000000"
+      loading-screen="enabled: false"
+      xr-mode-ui="enabled: false"
+      <!--
+      Отключаем
+      стандартный
+      UI
+      --
+    >
+      vr-mode-ui="enabled: false"
+      <!-- Для обратной совместимости -->
+      renderer="antialias: true; alpha: false" embedded >
+      <a-assets>
+        <img id="room1" src="1.jpg" />
+        <img id="room2" src="2.jpg" />
+        <img id="room3" src="3.jpg" />
+        <img id="room4" src="4.jpg" />
+        <img id="room5" src="5.jpg" />
+        <img id="room6" src="6.jpg" />
+        <img id="room7" src="7.jpg" />
+        <img id="room8" src="2_i.jpg" />
+        <img id="room9" src="1_i.jpg" />
+        <img id="room10" src="3_i.jpg" />
+
+        <img id="arrow" src="r.svg" />
+      </a-assets>
+
+      <!-- Камера с контроллерами для VR -->
+      <a-camera id="main-camera" position="0 1.6 0">
+        <a-cursor></a-cursor>
+      </a-camera>
+
+      <!-- Контроллеры для VR -->
+      <a-entity id="left-hand" hand-controls="hand: left"></a-entity>
+      <a-entity id="right-hand" hand-controls="hand: right"></a-entity>
+
+      <!-- Простой пол для отслеживания в VR (невидимый) -->
+      <a-entity
+        geometry="primitive: plane; width: 100; height: 100"
+        material="visible: false"
+        position="0 -1 0"
+        rotation="-90 0 0"
+        static-body
+      ></a-entity>
+
+      <!-- Освещение -->
+      <a-light type="ambient" color="#FFF" intensity="0.8"></a-light>
+      <a-light
+        type="directional"
+        color="#FFF"
+        intensity="0.5"
+        position="-1 2 -3"
+      ></a-light>
+
+      <a-sky id="room-sky" src="#room7" radius="30" rotation="0 -90 0"></a-sky>
+
+      <a-entity id="navigation-container"></a-entity>
+    </a-scene>
+
+    <script>
+      let assetsLoaded = false;
+      let sceneReady = false;
+      let isVRMode = false;
+      let vrSession = null;
+
+      function checkIfLoaded() {
+        if (assetsLoaded && sceneReady) {
+          document.body.classList.add("loaded");
+          console.log("Все ресурсы загружены, тур готов");
+          updateNavigation();
+        }
+      }
+
+      document
+        .querySelector("a-assets")
+        .addEventListener("loaded", function () {
+          assetsLoaded = true;
+          console.log("Ресурсы загружены");
+          checkIfLoaded();
+        });
+
+      document.querySelector("a-scene").addEventListener("loaded", function () {
+        sceneReady = true;
+        console.log("Сцена готова");
+        checkIfLoaded();
+      });
+
+      document
+        .querySelector("a-assets")
+        .addEventListener("timeout", function () {
+          console.error("Таймаут загрузки ресурсов");
+        });
+
+      // Проверяем поддержку WebXR API
+      function checkVRSupport() {
+        if ("xr" in navigator) {
+          return navigator.xr
+            .isSessionSupported("immersive-vr")
+            .then((supported) => {
+              console.log("WebXR поддерживается:", supported);
+              return supported;
+            })
+            .catch((err) => {
+              console.warn("Ошибка проверки WebXR:", err);
+              return false;
+            });
+        } else if ("getVRDisplays" in navigator) {
+          // Старая поддержка WebVR
+          return new Promise((resolve) => {
+            navigator
+              .getVRDisplays()
+              .then((displays) => {
+                console.log("WebVR дисплеи:", displays.length);
+                resolve(displays.length > 0);
+              })
+              .catch(() => resolve(false));
+          });
+        }
+        return Promise.resolve(false);
+      }
+
+      // Переключение VR режима с проверкой поддержки
+      async function toggleVR() {
+        const scene = document.querySelector("a-scene");
+        const vrButton = document.getElementById("vr-toggle-btn");
+
+        if (scene.is("vr-mode")) {
+          // Выход из VR
+          await scene.exitVR();
+          isVRMode = false;
+          vrButton.classList.remove("vr-active");
+          vrButton.title = "Включить VR режим";
+          console.log("VR режим выключен");
+        } else {
+          // Попытка входа в VR
+          try {
+            const vrSupported = await checkVRSupport();
+            if (!vrSupported) {
+              alert(
+                "VR не поддерживается вашим устройством или браузером.\n\nДля VR используйте:\n• Oculus Browser на Meta Quest\n• Современный Chrome/Edge на ПК"
+              );
+              return;
+            }
+
+            await scene.enterVR();
+            isVRMode = true;
+            vrButton.classList.add("vr-active");
+            vrButton.title = "Выключить VR режим";
+            console.log("VR режим включен");
+          } catch (error) {
+            console.error("Ошибка входа в VR:", error);
+            alert(
+              "Не удалось запустить VR режим. Проверьте:\n1. Подключены ли очки VR\n2. Разрешения в браузере\n3. Поддержку WebXR"
+            );
+          }
+        }
+      }
+
+      // Слушаем события VR
+      const scene = document.querySelector("a-scene");
+      scene.addEventListener("enter-vr", function () {
+        console.log("Событие enter-vr");
+        isVRMode = true;
+        const vrButton = document.getElementById("vr-toggle-btn");
+        vrButton.classList.add("vr-active");
+        vrButton.title = "Выключить VR режим";
+
+        // Показываем инструкцию в VR
+        setTimeout(() => {
+          console.log(
+            "Для навигации в VR используйте:\n• Триггер контроллера - клик\n• Джойстик - поворот\n• Кнопка назад - выход из VR"
+          );
+        }, 1000);
+      });
+
+      scene.addEventListener("exit-vr", function () {
+        console.log("Событие exit-vr");
+        isVRMode = false;
+        const vrButton = document.getElementById("vr-toggle-btn");
+        vrButton.classList.remove("vr-active");
+        vrButton.title = "Включить VR режим";
+      });
+
+      // Проверяем поддержку при загрузке
+      window.addEventListener("DOMContentLoaded", () => {
+        checkVRSupport().then((supported) => {
+          if (!supported) {
+            const vrButton = document.getElementById("vr-toggle-btn");
+            vrButton.style.opacity = "0.7";
+            vrButton.title = "VR не поддерживается на этом устройстве";
+            console.warn("VR не поддерживается");
+          }
+        });
+
+        updateNavigation();
+        console.log("Тур загружен");
+      });
+
+      const rooms = {
+        room_1: {
+          sky: "#room7",
+          name: "step1",
+          next: [
+            {
+              position: "0.2 1.4 -3",
+              rotation: "0 0 0",
+              target: "room_2",
+              label: "Перейти",
+            },
+          ],
+        },
+        room_2: {
+          sky: "#room6",
+          name: "step2",
+          next: [
+            {
+              position: "0.2 1.4 -3",
+              rotation: "0 0 0",
+              target: "room_3",
+              label: "Перейти",
+            },
+            {
+              position: "-0.3 1.4 4",
+              rotation: "180 0 180",
+              target: "room_1",
+              label: "Назад",
+            },
+          ],
+        },
+        room_3: {
+          sky: "#room1",
+          name: "step3",
+          next: [
+            {
+              position: "0.5 1.4 -3",
+              rotation: "0 0 0",
+              target: "room_4",
+              label: "Прямо",
+            },
+            {
+              position: "-1 1.4 -3",
+              rotation: "0 45 0",
+              target: "room_8",
+              label: "Лево",
+            },
+            {
+              position: "3 1.4 -1",
+              rotation: "0 -60 0",
+              target: "room_7",
+              label: "Право",
+            },
+            {
+              position: "-0.3 1.4 4",
+              rotation: "180 0 180",
+              target: "room_2",
+              label: "Назад",
+            },
+          ],
+        },
+        room_4: {
+          sky: "#room8",
+          name: "Внутри1",
+          next: [
+            {
+              position: "0.2 1.4 -3",
+              rotation: "0 0 0",
+              target: "room_5",
+              label: "Перейти",
+            },
+            {
+              position: "-0.3 1.4 4",
+              rotation: "180 0 180",
+              target: "room_3",
+              label: "Назад",
+            },
+          ],
+        },
+        room_5: {
+          sky: "#room9",
+          name: "Внутри2",
+          next: [
+            {
+              position: "0.2 1.4 -3",
+              rotation: "0 0 0",
+              target: "room_6",
+              label: "Перейти",
+            },
+            {
+              position: "-0.3 1.4 4",
+              rotation: "180 0 180",
+              target: "room_4",
+              label: "Назад",
+            },
+          ],
+        },
+        room_6: {
+          sky: "#room10",
+          name: "Внутри3",
+          next: [
+            {
+              position: "-0.3 1.4 4",
+              rotation: "180 0 180",
+              target: "room_5",
+              label: "Назад",
+            },
+          ],
+        },
+        room_7: {
+          sky: "#room5",
+          name: "Право1",
+          next: [
+            {
+              position: "-2.2 1.4 -3",
+              rotation: "0 45 0",
+              target: "room_3",
+              label: "Лево",
+            },
+          ],
+        },
+        room_8: {
+          sky: "#room2",
+          name: "Право2",
+          next: [
+            {
+              position: "-0.7 1.4 -4.4",
+              rotation: "0 0 0",
+              target: "room_9",
+              label: "Дальше",
+            },
+            {
+              position: "2.2 1.4 -3",
+              rotation: "0 -45 0",
+              target: "room_3",
+              label: "Назад",
+            },
+          ],
+        },
+        room_9: {
+          sky: "#room3",
+          name: "Право3",
+          next: [
+            {
+              position: "-4 1.4 0",
+              rotation: "0 90 0",
+              target: "room_10",
+              label: "Перейти",
+            },
+            {
+              position: "4 1.4 0",
+              rotation: "180 90 180",
+              target: "room_8",
+              label: "Назад",
+            },
+          ],
+        },
+        room_10: {
+          sky: "#room4",
+          name: "Право",
+          next: [
+            {
+              position: "3 1.4 -4",
+              rotation: "0 -45 0",
+              target: "room_9",
+              label: "Назад",
+            },
+          ],
+        },
+      };
+
+      let currentRoom = "room_1";
+
+      function changeRoom(targetRoom) {
+        if (!rooms[targetRoom]) return;
+
+        currentRoom = targetRoom;
+        const room = rooms[targetRoom];
+
+        document.getElementById("room-sky").setAttribute("src", room.sky);
+        updateNavigation();
+        console.log(`Перешли в комнату: ${room.name}`);
+      }
+
+      function updateNavigation() {
+        const container = document.getElementById("navigation-container");
+        container.innerHTML = "";
+
+        const room = rooms[currentRoom];
+
+        room.next.forEach((nav, index) => {
+          const arrow = document.createElement("a-entity");
+          arrow.setAttribute("class", "clickable");
+          arrow.setAttribute("position", nav.position);
+          arrow.setAttribute("rotation", nav.rotation);
+          arrow.setAttribute("data-target", nav.target);
+
+          arrow.setAttribute("geometry", {
+            primitive: "plane",
+            width: 0.2,
+            height: 0.2,
+          });
+          arrow.setAttribute("material", {
+            src: "#arrow",
+            transparent: true,
+            opacity: 1,
+          });
+
+          const text = document.createElement("a-text");
+          text.setAttribute("value", nav.label);
+          text.setAttribute("color", "#FFF");
+          text.setAttribute("align", "center");
+          text.setAttribute("position", "0 -0.3 0.01");
+          text.setAttribute("scale", "1.5 1.5 1.5");
+
+          arrow.appendChild(text);
+
+          arrow.addEventListener("click", function () {
+            changeRoom(this.getAttribute("data-target"));
+          });
+
+          arrow.addEventListener("mouseenter", function () {
+            this.setAttribute("scale", "1.1 1.1 1.1");
+          });
+          arrow.addEventListener("mouseleave", function () {
+            this.setAttribute("scale", "1 1 1");
+          });
+
+          container.appendChild(arrow);
+        });
+      }
+    </script>
+  </body>
+</html>
